@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "nodes": [
+    {
+      "id": "doc-tim2-design",
+      "type": "document",
+      "title": "TIM2 (1994) Research & Remake Design",
+      "description": "Main design document detailing The Incredible Machine 2 (1994) mechanics, 24 contraption parts, 16 recreated campaign puzzles, and Freeform Workshop architecture.",
+      "data": {
+        "documentId": "tim2-design"
+      }
+    }
+  ],
+  "edges": [],
+  "id": "af7296a1-7602-40a6-8832-523d53e59adb"
+}

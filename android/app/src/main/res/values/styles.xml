@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Tim2Fullscreen" parent="android:Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/tim2_bg</item>
+        <item name="android:statusBarColor">@color/tim2_bg</item>
+        <item name="android:navigationBarColor">@color/tim2_bg</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+
+    <color name="tim2_bg">#14100D</color>
+</resources>

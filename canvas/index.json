@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "mainDocumentId": "tim2-design",
+  "boards": [
+    {
+      "id": "af7296a1-7602-40a6-8832-523d53e59adb",
+      "name": "The Incredible Machine 2 Remake"
+    }
+  ],
+  "documents": [
+    {
+      "id": "tim2-design",
+      "title": "The Incredible Machine 2 (1994) Research & Remake Design"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+# Dependencies & Web build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Android build artifacts & local SDK config
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/www/
+android/app/src/main/assets/web/
+android-release/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OhMyGame local runtime/cache files
+.ohmygame/local/
+.ohmygame/build/
+
+# Environment & IDE
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

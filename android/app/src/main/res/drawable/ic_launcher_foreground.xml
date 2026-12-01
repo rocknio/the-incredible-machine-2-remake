@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Brass gear outer body -->
+    <path
+        android:fillColor="#E5B047"
+        android:strokeColor="#5A3908"
+        android:strokeWidth="2"
+        android:pathData="M54,24 L59,24 L61,30 L67,32 L72,28 L76,32 L72,37 L74,43 L80,45 L80,51 L74,53 L72,59 L76,64 L72,68 L67,64 L61,66 L59,72 L53,72 L51,66 L45,64 L40,68 L36,64 L40,59 L38,53 L32,51 L32,45 L38,43 L40,37 L36,32 L40,28 L45,32 L51,30 Z" />
+    <!-- Inner hub -->
+    <path
+        android:fillColor="#1A2C44"
+        android:strokeColor="#5A3908"
+        android:strokeWidth="2"
+        android:pathData="M56,39 A9,9 0 1,1 55.9,39 Z" />
+    <!-- Wooden ramp -->
+    <path
+        android:fillColor="#D99445"
+        android:strokeColor="#4A2708"
+        android:strokeWidth="2"
+        android:pathData="M24,68 L84,78 L82,86 L22,76 Z" />
+    <!-- Basketball rolling on ramp -->
+    <path
+        android:fillColor="#EF6C1E"
+        android:strokeColor="#471A05"
+        android:strokeWidth="2"
+        android:pathData="M37,49 A11,11 0 1,1 36.9,49 Z" />
+    <path
+        android:strokeColor="#3B1504"
+        android:strokeWidth="1.5"
+        android:pathData="M26,60 L48,60 M37,49 L37,71" />
+    <!-- Red laser beam spark -->
+    <path
+        android:strokeColor="#FF3B4E"
+        android:strokeWidth="2.5"
+        android:pathData="M62,36 L85,25" />
+</vector>
