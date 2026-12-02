@@ -578,10 +578,13 @@ function drawHintGhost(ctx: CanvasRenderingContext2D, hint: HintPlacement, time:
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
     const textW = ctx.measureText(hint.note).width + 12;
+    const clampedX = Math.max(textW / 2 + 6, Math.min(WORLD_WIDTH - textW / 2 - 6, hint.x));
+    const aboveY = hint.y - spec.height / 2 - 32;
+    const boxY = aboveY < 6 ? hint.y + spec.height / 2 + 12 : aboveY;
     ctx.fillStyle = 'rgba(20, 26, 36, 0.85)';
-    ctx.fillRect(hint.x - textW / 2, hint.y - spec.height / 2 - 32, textW, 18);
+    ctx.fillRect(clampedX - textW / 2, boxY, textW, 18);
     ctx.fillStyle = '#ffe066';
-    ctx.fillText(hint.note, hint.x, hint.y - spec.height / 2 - 19);
+    ctx.fillText(hint.note, clampedX, boxY + 13);
   }
   ctx.restore();
 }

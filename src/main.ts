@@ -70,6 +70,7 @@ class Tim2App {
   private pointerWorld: { x: number; y: number } | null = null;
   private showHints = false;
   private showTipBanner = true;
+  private tipExpanded = false;
   private connectingMode: 'wire' | 'rope' | null = null;
   private connectSourceId: string | null = null;
   private sandboxCategory: 'all' | PartCategory = 'all';
@@ -92,6 +93,7 @@ class Tim2App {
   private runBtn!: HTMLButtonElement;
   private hintBtn!: HTMLButtonElement;
   private resetBtn!: HTMLButtonElement;
+  private bgmBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
   private sandboxBar!: HTMLElement;
   private themeSelect!: HTMLSelectElement;
@@ -109,6 +111,7 @@ class Tim2App {
   private partToolbarEl!: HTMLElement;
   private tipBannerEl!: HTMLElement;
   private tipBannerTextEl!: HTMLElement;
+  private tipExpandBtn!: HTMLButtonElement;
 
   // Modals
   private titleModalEl!: HTMLElement;
@@ -122,6 +125,7 @@ class Tim2App {
     this.root = root;
     this.progress = loadProgress();
     soundEngine.muted = this.progress.muted;
+    soundEngine.bgmMuted = this.progress.bgmMuted;
 
     const initialLevel =
       CAMPAIGN_LEVELS.find((l) => l.id === this.progress.lastLevelId) ?? CAMPAIGN_LEVELS[0];
@@ -175,7 +179,8 @@ class Tim2App {
           <div class="topbar-right">
             <button class="sierra-btn btn-small" id="btn-prev" data-testid="btn-prev" title="上一关">◀</button>
             <button class="sierra-btn btn-small" id="btn-next" data-testid="btn-next" title="下一关">▶</button>
-            <button class="sierra-btn btn-small" id="btn-mute" data-testid="btn-mute" title="音效开关">🔊</button>
+            <button class="sierra-btn btn-small" id="btn-bgm" data-testid="btn-bgm" title="背景音乐开关">🎵</button>
+            <button class="sierra-btn btn-small" id="btn-mute" data-testid="btn-mute" title="全部声音开关">🔊</button>
             <button class="sierra-btn btn-small" id="btn-home" data-testid="btn-home" title="返回标题">🏠</button>
           </div>
         </header>
@@ -207,14 +212,17 @@ class Tim2App {
               </div>
             </div>
 
+            <div class="tim-tip-banner" id="tip-banner" data-testid="tip-banner">
+              <div class="tim-tip-text" id="tip-banner-text" title="点击展开或收起完整提示"></div>
+              <div class="tim-tip-actions">
+                <button class="tim-tip-toggle" id="tip-banner-expand" data-testid="tip-banner-expand" title="展开 / 收起">展开</button>
+                <button class="tim-tip-close" id="tip-banner-close" data-testid="tip-banner-close" title="隐藏提示栏">✕</button>
+              </div>
+            </div>
+
             <div class="canvas-stage" id="canvas-stage">
               <div class="canvas-frame" id="canvas-frame">
                 <canvas class="sim-canvas" id="sim-canvas" width="${WORLD_WIDTH}" height="${WORLD_HEIGHT}"></canvas>
-
-                <div class="tim-tip-banner" id="tip-banner">
-                  <div id="tip-banner-text"></div>
-                  <button class="tim-tip-close" id="tip-banner-close" title="关闭提示">✕</button>
-                </div>
 
                 <div class="part-toolbar hidden" id="part-toolbar"></div>
               </div>
@@ -310,6 +318,7 @@ class Tim2App {
     this.runBtn = this.root.querySelector('#btn-run')!;
     this.hintBtn = this.root.querySelector('#btn-hint')!;
     this.resetBtn = this.root.querySelector('#btn-reset')!;
+    this.bgmBtn = this.root.querySelector('#btn-bgm')!;
     this.muteBtn = this.root.querySelector('#btn-mute')!;
     this.sandboxBar = this.root.querySelector('#sandbox-bar')!;
     this.themeSelect = this.root.querySelector('#select-theme')!;
@@ -327,6 +336,7 @@ class Tim2App {
     this.partToolbarEl = this.root.querySelector('#part-toolbar')!;
     this.tipBannerEl = this.root.querySelector('#tip-banner')!;
     this.tipBannerTextEl = this.root.querySelector('#tip-banner-text')!;
+    this.tipExpandBtn = this.root.querySelector('#tip-banner-expand')!;
 
     this.titleModalEl = this.root.querySelector('#modal-title')!;
     this.titleProgressEl = this.root.querySelector('#title-progress')!;
@@ -337,6 +347,7 @@ class Tim2App {
 
     this.renderCategoryTabs();
     this.updateMuteButton();
+    this.updateBgmButton();
   }
 
   private renderCategoryTabs(): void {
@@ -348,10 +359,25 @@ class Tim2App {
   private bindEvents(): void {
     window.addEventListener('resize', () => this.fitCanvas());
 
+    // Unlock audio & start calm ambient BGM on the player's very first interaction
+    const unlockOnce = (): void => {
+      soundEngine.unlock();
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+
+    // Auto-pause BGM when app/tab goes to background and resume when returning
+    document.addEventListener('visibilitychange', () => {
+      soundEngine.setPageHidden(document.hidden);
+    });
+    window.addEventListener('blur', () => soundEngine.setPageHidden(true));
+    window.addEventListener('focus', () => soundEngine.setPageHidden(document.hidden));
+
     // Top bar actions
     this.runBtn.addEventListener('click', () => this.toggleRun());
     this.resetBtn.addEventListener('click', () => this.clearPlayerParts());
     this.hintBtn.addEventListener('click', () => this.toggleHints());
+    this.bgmBtn.addEventListener('click', () => this.toggleBgm());
     this.muteBtn.addEventListener('click', () => this.toggleMute());
 
     this.root.querySelector('#btn-levels')!.addEventListener('click', () => {
@@ -374,8 +400,20 @@ class Tim2App {
 
     this.root.querySelector('#tip-banner-close')!.addEventListener('click', () => {
       this.showTipBanner = false;
+      this.tipExpanded = false;
       this.tipBannerEl.classList.add('hidden');
+      this.tipBannerEl.classList.remove('expanded');
+      this.fitCanvas();
     });
+
+    const toggleTipExpand = (): void => {
+      this.tipExpanded = !this.tipExpanded;
+      this.tipBannerEl.classList.toggle('expanded', this.tipExpanded);
+      this.tipExpandBtn.textContent = this.tipExpanded ? '收起' : '展开';
+      this.fitCanvas();
+    };
+    this.tipExpandBtn.addEventListener('click', toggleTipExpand);
+    this.tipBannerTextEl.addEventListener('click', toggleTipExpand);
 
     // Title modal buttons
     this.root.querySelector('#btn-close-title')!.addEventListener('click', () => {
@@ -575,6 +613,7 @@ class Tim2App {
     this.connectSourceId = null;
     this.showHints = false;
     this.showTipBanner = true;
+    this.tipExpanded = false;
     this.winModalShown = false;
 
     if (persistSelection && level.tier !== 'sandbox') {
@@ -593,8 +632,10 @@ class Tim2App {
     this.themeSelect.value = level.theme;
     this.gravitySelect.value = String(level.gravity ?? DEFAULT_GRAVITY);
 
-    this.tipBannerTextEl.innerHTML = `<strong>目标简报：</strong>${level.briefing}`;
-    this.tipBannerEl.classList.remove('hidden');
+    this.tipBannerTextEl.innerHTML = `<strong>目标：</strong>${level.briefing}`;
+    this.tipBannerEl.classList.remove('hidden', 'expanded', 'is-hint');
+    this.tipExpandBtn.textContent = '展开';
+    soundEngine.setSimRunning(false);
 
     this.updateRunButton();
     this.updateHintButton();
@@ -718,6 +759,7 @@ class Tim2App {
     this.winModalShown = false;
 
     this.sim.start();
+    soundEngine.setSimRunning(true);
     soundEngine.playStart();
     this.updateRunButton();
     this.updateSandboxToolButtons();
@@ -730,6 +772,7 @@ class Tim2App {
   private stopSimulation(): void {
     this.sim.stop();
     this.winModalShown = false;
+    soundEngine.setSimRunning(false);
     soundEngine.playStop();
     this.updateRunButton();
     this.renderObjectives();
@@ -769,15 +812,40 @@ class Tim2App {
     this.updateHintButton();
     if (this.showHints) {
       this.showTipBanner = true;
-      this.tipBannerTextEl.innerHTML = `<strong>💡 蒂姆教授提示：</strong>${this.currentLevel.professorTip}`;
+      this.tipExpanded = true;
+      this.tipBannerTextEl.innerHTML = `<strong>💡 提示：</strong>${this.currentLevel.professorTip}`;
       this.tipBannerEl.classList.remove('hidden');
+      this.tipBannerEl.classList.add('expanded', 'is-hint');
+      this.tipExpandBtn.textContent = '收起';
     } else {
-      this.tipBannerTextEl.innerHTML = `<strong>目标简报：</strong>${this.currentLevel.briefing}`;
+      this.tipExpanded = false;
+      this.tipBannerTextEl.innerHTML = `<strong>目标：</strong>${this.currentLevel.briefing}`;
+      this.tipBannerEl.classList.remove('expanded', 'is-hint');
+      this.tipExpandBtn.textContent = '展开';
     }
+    this.fitCanvas();
   }
 
   private updateHintButton(): void {
     this.hintBtn.classList.toggle('active', this.showHints);
+  }
+
+  private toggleBgm(): void {
+    soundEngine.unlock();
+    soundEngine.bgmMuted = !soundEngine.bgmMuted;
+    this.progress.bgmMuted = soundEngine.bgmMuted;
+    saveProgress(this.progress);
+    this.updateBgmButton();
+    if (!soundEngine.muted) {
+      soundEngine.playUiClick();
+    }
+  }
+
+  private updateBgmButton(): void {
+    const off = soundEngine.bgmMuted || soundEngine.muted;
+    this.bgmBtn.textContent = off ? '🎵×' : '🎵';
+    this.bgmBtn.classList.toggle('active', !off);
+    this.bgmBtn.title = soundEngine.bgmMuted ? '开启舒缓背景音乐' : '关闭背景音乐';
   }
 
   private toggleMute(): void {
@@ -785,6 +853,7 @@ class Tim2App {
     this.progress.muted = soundEngine.muted;
     saveProgress(this.progress);
     this.updateMuteButton();
+    this.updateBgmButton();
     if (!soundEngine.muted) {
       soundEngine.unlock();
       soundEngine.playUiClick();
@@ -1501,6 +1570,10 @@ class Tim2App {
           levelsModalOpen: !app.levelsModalEl.classList.contains('hidden'),
           victoryModalOpen: !app.victoryModalEl.classList.contains('hidden'),
           showHints: app.showHints,
+          tipBannerVisible: !app.tipBannerEl.classList.contains('hidden'),
+          tipBannerExpanded: app.tipExpanded,
+          bgmMuted: soundEngine.bgmMuted,
+          muted: soundEngine.muted,
           playerPlacedCount: app.getPlayerPlacedCount(),
           sim: app.sim.getSnapshot(),
         };

@@ -8,6 +8,7 @@ export interface ProgressData {
   records: Record<string, LevelRecord>;
   lastLevelId: string;
   muted: boolean;
+  bgmMuted: boolean;
 }
 
 const STORAGE_KEY = 'tim2_remake_progress_v1';
@@ -17,6 +18,7 @@ function createDefaultProgress(): ProgressData {
     records: {},
     lastLevelId: 't1-dropping-ball',
     muted: false,
+    bgmMuted: false,
   };
 }
 
@@ -29,6 +31,7 @@ export function loadProgress(): ProgressData {
       records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
       lastLevelId: typeof parsed.lastLevelId === 'string' ? parsed.lastLevelId : 't1-dropping-ball',
       muted: Boolean(parsed.muted),
+      bgmMuted: Boolean(parsed.bgmMuted),
     };
   } catch {
     return createDefaultProgress();

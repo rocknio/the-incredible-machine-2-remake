@@ -1,15 +1,36 @@
 import { SimEvent } from '../engine/types';
+import { AmbientBgmEngine } from './bgm';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  public muted = false;
+  private _muted = false;
+  private _bgmMuted = false;
+  private readonly bgm = new AmbientBgmEngine();
 
-  private ensureCtx(): AudioContext | null {
-    if (this.muted) return null;
+  public get muted(): boolean {
+    return this._muted;
+  }
+
+  public set muted(value: boolean) {
+    this._muted = value;
+    this.bgm.setMuted(value);
+  }
+
+  public get bgmMuted(): boolean {
+    return this._bgmMuted;
+  }
+
+  public set bgmMuted(value: boolean) {
+    this._bgmMuted = value;
+    this.bgm.setEnabled(!value);
+  }
+
+  private createOrGetCtx(): AudioContext | null {
     if (!this.ctx && typeof window !== 'undefined') {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AC) {
         this.ctx = new AC();
+        this.bgm.attachContext(this.ctx);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -18,8 +39,37 @@ class SoundEngine {
     return this.ctx;
   }
 
+  private ensureCtx(): AudioContext | null {
+    if (this._muted) return null;
+    return this.createOrGetCtx();
+  }
+
   public unlock(): void {
-    this.ensureCtx();
+    const ctx = this.createOrGetCtx();
+    if (ctx) {
+      this.bgm.attachContext(ctx);
+      this.bgm.setMuted(this._muted);
+      this.bgm.setEnabled(!this._bgmMuted);
+    }
+  }
+
+  public setSimRunning(running: boolean): void {
+    this.bgm.setSimRunning(running);
+  }
+
+  public setPageHidden(hidden: boolean): void {
+    this.bgm.setPageHidden(hidden);
+    if (this.ctx) {
+      if (hidden && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      } else if (!hidden && !this._muted && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+  }
+
+  public isBgmActive(): boolean {
+    return this.bgm.isActive() && this.ctx !== null && this.ctx.state === 'running';
   }
 
   private playTone(
