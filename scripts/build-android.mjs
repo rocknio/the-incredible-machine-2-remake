@@ -92,7 +92,7 @@ if (!fs.existsSync(builtApk)) {
 }
 
 fs.mkdirSync(outputDir, { recursive: true });
-const finalApk = path.join(outputDir, 'TheIncredibleMachine2-v1.0.0.apk');
+const finalApk = path.join(outputDir, 'TheIncredibleMachine2-v1.1.0.apk');
 fs.copyFileSync(builtApk, finalApk);
 const sizeKb = (fs.statSync(finalApk).size / 1024).toFixed(1);
 console.log(`\nDone! Android APK ready: ${finalApk} (${sizeKb} KB)`);

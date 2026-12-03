@@ -44,6 +44,10 @@ export interface PartSpec {
   mass: number;
   restitution: number;
   friction: number;
+  /** Per-second rolling damping rate on flat surfaces (lower = rolls farther) */
+  rollingFriction?: number;
+  /** Per-second aerodynamic drag coefficient */
+  airDrag?: number;
   gravityScale: number;
   canFlip: boolean;
   canResize: boolean;
@@ -178,6 +182,8 @@ export interface RuntimePart {
   homeY: number;
   seesawAngle: number;
   seesawVel: number;
+  /** Brief immunity from seesaw plank collisions right after being catapulted */
+  plankGrace: number;
   gloveExtend: number; // 0..1
   bellowsPress: number; // 0..1
   scissorsSnap: number; // 0..1
@@ -257,13 +263,15 @@ export const PART_SPECS: Record<PartType, PartSpec> = {
     radius: 19,
     dynamic: true,
     mass: 8.0,
-    restitution: 0.22,
-    friction: 0.12,
+    restitution: 0.16,
+    friction: 0.04,
+    rollingFriction: 0.14,
+    airDrag: 0.08,
     gravityScale: 1.0,
     canFlip: false,
     canResize: false,
     ropeAnchor: true,
-    description: '沉重且低弹性，擅长压垮跷跷板、风箱与脆弱机关。',
+    description: '沉重低弹、惯性极强且滚动阻力极小，擅长长距离滚行并压垮跷跷板与机关。',
   },
   basketball: {
     type: 'basketball',
@@ -275,13 +283,15 @@ export const PART_SPECS: Record<PartType, PartSpec> = {
     radius: 18,
     dynamic: true,
     mass: 2.2,
-    restitution: 0.78,
-    friction: 0.08,
+    restitution: 0.66,
+    friction: 0.11,
+    rollingFriction: 0.34,
+    airDrag: 0.13,
     gravityScale: 1.0,
     canFlip: false,
     canResize: false,
     ropeAnchor: true,
-    description: '高弹性标准球，适合斜坡滚落与弹簧垫连续弹跳。',
+    description: '弹性适中的橡胶球，中等滚动摩擦，适合斜坡滚落、连续弹跳与强风推进。',
   },
   tennis_ball: {
     type: 'tennis_ball',
@@ -293,13 +303,15 @@ export const PART_SPECS: Record<PartType, PartSpec> = {
     radius: 12,
     dynamic: true,
     mass: 0.75,
-    restitution: 0.84,
-    friction: 0.06,
+    restitution: 0.76,
+    friction: 0.18,
+    rollingFriction: 0.52,
+    airDrag: 0.16,
     gravityScale: 1.0,
     canFlip: false,
     canResize: false,
     ropeAnchor: true,
-    description: '轻盈敏捷，极易被风扇、风箱吹动或弹上高台。',
+    description: '轻盈且弹性良好，毛毡表面摩擦略高，极易被风扇、风箱吹飞或弹上高台。',
   },
   balloon: {
     type: 'balloon',
@@ -313,6 +325,8 @@ export const PART_SPECS: Record<PartType, PartSpec> = {
     mass: 0.5,
     restitution: 0.45,
     friction: 0.05,
+    rollingFriction: 0.4,
+    airDrag: 1.8,
     gravityScale: -0.45,
     canFlip: false,
     canResize: false,
@@ -617,7 +631,7 @@ export const PART_SPECS: Record<PartType, PartSpec> = {
     gravityScale: 0,
     canFlip: true,
     canResize: false,
-    description: '45° 光学镜片，将激光束精准转向 90°；点击翻转切换「/」与「\\」倾斜角度。',
+    description: '45° 光学镜片，将激光束精准转向 90°；选中后可直接拖两端圆柄旋转，或轻点镜面一键切换「/」与「\\」。',
   },
   button_switch: {
     type: 'button_switch',

@@ -2136,6 +2136,7 @@ export function renderPartIconDataUrl(type: PartType): string {
     homeY: 0,
     seesawAngle: -0.2,
     seesawVel: 0,
+    plankGrace: 0,
     gloveExtend: 0.15,
     bellowsPress: 0,
     scissorsSnap: 0,

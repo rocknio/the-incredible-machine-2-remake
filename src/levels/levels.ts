@@ -218,7 +218,7 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
       { type: 'trampoline', count: 2 },
     ],
     hints: [
-      { type: 'ramp', x: 175, y: 215, width: 175, flipX: 1, note: '赋予初速度' },
+      { type: 'ramp', x: 165, y: 215, width: 175, flipX: 1, note: '赋予初速度' },
       { type: 'trampoline', x: 435, y: 498, note: '第一跳' },
       { type: 'trampoline', x: 635, y: 498, note: '第二跳入筐' },
     ],
@@ -337,10 +337,10 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
       { id: 'bowl1', type: 'bowling_ball', x: 170, y: 155, locked: true },
       { id: 'platL', type: 'brick_wall', x: 280, y: 382, width: 320, locked: true },
       { id: 'bball1', type: 'basketball', x: 270, y: 350, locked: true },
-      { id: 'floorM', type: 'brick_wall', x: 645, y: 505, width: 380, locked: true },
-      { id: 'divider', type: 'brick_wall', x: 595, y: 455, width: 24, height: 95, locked: true },
-      { id: 'backR', type: 'brick_wall', x: 745, y: 235, width: 24, height: 220, locked: true },
-      { id: 'basket1', type: 'basket', x: 678, y: 392, locked: true },
+      { id: 'floorM', type: 'brick_wall', x: 675, y: 505, width: 420, locked: true },
+      { id: 'divider', type: 'brick_wall', x: 685, y: 455, width: 24, height: 95, locked: true },
+      { id: 'backR', type: 'brick_wall', x: 870, y: 235, width: 24, height: 220, locked: true },
+      { id: 'basket1', type: 'basket', x: 805, y: 392, locked: true },
     ],
     inventory: [
       { type: 'bellows', count: 1 },
@@ -348,7 +348,7 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     ],
     hints: [
       { type: 'bellows', x: 170, y: 348, flipX: 1, note: '保龄球踩压喷风' },
-      { type: 'trampoline', x: 525, y: 478, note: '接住篮球弹入篮筐' },
+      { type: 'trampoline', x: 575, y: 478, note: '接住篮球弹入篮筐' },
     ],
     parParts: 2,
   },
@@ -551,8 +551,8 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
       { id: 'seesaw1', type: 'seesaw', x: 370, y: 446, flipX: 1, locked: true },
       { id: 'floor1', type: 'brick_wall', x: 370, y: 482, width: 280, locked: true },
       { id: 'bball1', type: 'basketball', x: 315, y: 430, locked: true },
-      { id: 'backwall', type: 'brick_wall', x: 752, y: 160, width: 24, height: 220, locked: true },
-      { id: 'basket1', type: 'basket', x: 702, y: 220, locked: true },
+      { id: 'backwall', type: 'brick_wall', x: 752, y: 145, width: 24, height: 220, locked: true },
+      { id: 'basket1', type: 'basket', x: 702, y: 205, locked: true },
       { id: 'blockMid', type: 'brick_wall', x: 230, y: 400, width: 110, height: 22, locked: true },
     ],
     ropes: [
@@ -723,7 +723,7 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
       { id: 'glove1', type: 'boxing_glove', x: 615, y: 256, flipX: 1, locked: true },
       { id: 'bball1', type: 'basketball', x: 680, y: 256, locked: true },
       { id: 'backR', type: 'brick_wall', x: 910, y: 240, width: 24, height: 220, locked: true },
-      { id: 'basket1', type: 'basket', x: 845, y: 350, tag: 'hoop_bball', locked: true },
+      { id: 'basket1', type: 'basket', x: 848, y: 430, tag: 'hoop_bball', locked: true },
     ],
     ropes: [
       { id: 'r1', aId: 'anch', bId: 'bowl1', pulleyIds: ['pul1', 'pul2'], locked: true },
@@ -734,7 +734,7 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     ],
     hints: [
       { type: 'ramp', x: 205, y: 174, width: 205, flipX: 1, note: '引导网球撞剪刀' },
-      { type: 'ramp', x: 452, y: 382, width: 195, flipX: -1, note: '保龄球滚过按钮入箱' },
+      { type: 'ramp', x: 465, y: 392, width: 195, flipX: -1, angle: -10, note: '保龄球滚过按钮入箱' },
     ],
     parParts: 2,
   },
@@ -755,12 +755,12 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     parts: [
       { id: 'platL', type: 'brick_wall', x: 185, y: 425, width: 230, locked: true },
       { id: 'bball1', type: 'basketball', x: 215, y: 392, locked: true },
-      { id: 'btn1', type: 'button_switch', x: 535, y: 218, locked: true },
+      { id: 'btn1', type: 'button_switch', x: 700, y: 195, locked: true },
       { id: 'wallMid', type: 'brick_wall', x: 742, y: 456, width: 26, height: 120, locked: true },
       { id: 'floor', type: 'brick_wall', x: 520, y: 526, width: 760, locked: true },
       { id: 'deflectR', type: 'ramp', x: 830, y: 120, width: 135, angle: 12, locked: true },
       { id: 'backR', type: 'brick_wall', x: 896, y: 270, width: 24, height: 460, locked: true },
-      { id: 'basket1', type: 'basket', x: 820, y: 482, locked: true },
+      { id: 'basket1', type: 'basket', x: 832, y: 478, locked: true },
     ],
     inventory: [
       { type: 'fan', count: 1 },
@@ -768,8 +768,8 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     ],
     hints: [
       { type: 'fan', x: 125, y: 382, flipX: 1, note: '向右吹动篮球' },
-      { type: 'trampoline', x: 395, y: 498, note: '第一跳顶亮按钮' },
-      { type: 'trampoline', x: 655, y: 498, note: '第二跳越墙入筐' },
+      { type: 'trampoline', x: 535, y: 498, note: '接住篮球高跳顶亮按钮并入筐' },
+      { type: 'trampoline', x: 655, y: 498, note: '备用保护弹跳垫' },
     ],
     parParts: 3,
   },
@@ -919,7 +919,7 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     ],
     parts: [
       // Stage 1: Seesaw launch tennis ball to upper-left switch
-      { id: 'seesaw1', type: 'seesaw', x: 180, y: 460, flipX: 1, locked: true },
+      { id: 'seesaw1', type: 'seesaw', x: 180, y: 460, flipX: 1, angle: 0, locked: true },
       { id: 'floor1', type: 'brick_wall', x: 180, y: 494, width: 220, locked: true },
       { id: 'tball1', type: 'tennis_ball', x: 126, y: 446, locked: true },
       { id: 'btnPlat', type: 'brick_wall', x: 385, y: 175, width: 120, locked: true },
@@ -929,12 +929,12 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
       { id: 'laser1', type: 'laser', x: 110, y: 42, flipX: 1, powered: false, locked: true },
       { id: 'rampHold', type: 'ramp', x: 525, y: 268, width: 245, flipX: 1, locked: true },
       { id: 'bball1', type: 'basketball', x: 455, y: 215, locked: true },
-      { id: 'dyn1', type: 'dynamite', x: 630, y: 270, locked: true },
+      { id: 'dyn1', type: 'dynamite', x: 650, y: 270, locked: true },
       { id: 'frag1', type: 'fragile_wall', x: 582, y: 250, locked: true },
       // Stage 3: Bounce basketball into right basket
-      { id: 'floorR', type: 'brick_wall', x: 700, y: 494, width: 320, locked: true },
-      { id: 'backR', type: 'brick_wall', x: 878, y: 205, width: 24, height: 225, locked: true },
-      { id: 'basket1', type: 'basket', x: 816, y: 325, locked: true },
+      { id: 'floorR', type: 'brick_wall', x: 750, y: 494, width: 340, locked: true },
+      { id: 'backR', type: 'brick_wall', x: 944, y: 205, width: 24, height: 260, locked: true },
+      { id: 'basket1', type: 'basket', x: 860, y: 345, locked: true },
     ],
     wires: [{ id: 'w1', fromId: 'btn1', toId: 'laser1', locked: true }],
     inventory: [
@@ -944,8 +944,8 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     ],
     hints: [
       { type: 'bowling_ball', x: 238, y: 310, note: '1) 砸跷跷板弹网球' },
-      { type: 'mirror', x: 630, y: 42, flipX: -1, note: '2) \\ 向下射炸药' },
-      { type: 'trampoline', x: 695, y: 466, note: '3) 弹射篮球入筐' },
+      { type: 'mirror', x: 650, y: 42, flipX: -1, note: '2) \\ 向下射炸药' },
+      { type: 'trampoline', x: 760, y: 466, note: '3) 弹射篮球入筐' },
     ],
     parParts: 3,
   },
@@ -1139,7 +1139,7 @@ export const CAMPAIGN_LEVELS: LevelDefinition[] = [
     ],
     parts: [
       // Stage 1: Seesaw catapults tennis ball to high switch
-      { id: 'seesaw1', type: 'seesaw', x: 165, y: 465, flipX: 1, locked: true },
+      { id: 'seesaw1', type: 'seesaw', x: 165, y: 465, flipX: 1, angle: 0, locked: true },
       { id: 'floor1', type: 'brick_wall', x: 165, y: 500, width: 210, locked: true },
       { id: 'tball1', type: 'tennis_ball', x: 112, y: 450, locked: true },
       { id: 'btnPlat', type: 'brick_wall', x: 370, y: 180, width: 120, locked: true },

@@ -15,6 +15,8 @@ export interface RenderOverlayState {
   hoveredPartId: string | null;
   hoveredRampHandle?: { partId: string; end: 'left' | 'right' } | null;
   draggingRampHandle?: { partId: string; end: 'left' | 'right' } | null;
+  hoveredMirrorHandle?: { partId: string; end: 'left' | 'right' } | null;
+  draggingMirrorHandle?: { partId: string; end: 'left' | 'right' } | null;
   showHints: boolean;
   hints?: HintPlacement[];
   connectingMode: 'wire' | 'rope' | null;
@@ -187,17 +189,87 @@ export function renderSimulation(
     }
   }
 
-  // 3. Fan wind corridor preview in edit mode or active mode
+  // 3. Fan airflow ribbons (organic tapered streamlines instead of a boxy gradient block)
   for (const p of sim.parts) {
     if (p.destroyed) continue;
     if (p.type === 'fan' && (p.powered || !sim.running)) {
+      const dir = p.flipX;
+      const nozzleX = p.x + dir * 22;
+      const nozzleY = p.y - 1;
+      const isHighlighted = !sim.running && (overlay.selectedPartId === p.id || overlay.hoveredPartId === p.id);
+      const windLen = p.powered ? 360 : isHighlighted ? 290 : 170;
+
       ctx.save();
-      const grad = ctx.createLinearGradient(p.x, p.y, p.x + p.flipX * 340, p.y);
-      grad.addColorStop(0, p.powered ? 'rgba(140, 224, 255, 0.20)' : 'rgba(140, 224, 255, 0.06)');
-      grad.addColorStop(1, 'rgba(140, 224, 255, 0)');
-      ctx.fillStyle = grad;
-      const startX = p.flipX === 1 ? p.x + 22 : p.x - 362;
-      ctx.fillRect(startX, p.y - 38, 340, 76);
+      ctx.lineCap = 'round';
+
+      if (p.powered) {
+        // Subtle cone-shaped flowing streamlines with smooth fade-in/fade-out and gentle wave
+        const lanes = [-16, -8, 0, 8, 16];
+        for (let i = 0; i < lanes.length; i++) {
+          const laneY = lanes[i];
+          const phase = (time * 2.15 + i * 0.27) % 1;
+          const segStart = phase * 0.55;
+          const segLen = 0.26 + (i % 2) * 0.08;
+          const t0 = Math.max(0.01, segStart);
+          const t1 = Math.min(0.98, segStart + segLen);
+          if (t1 <= t0) continue;
+
+          const x0 = nozzleX + dir * (t0 * windLen);
+          const x1 = nozzleX + dir * (t1 * windLen);
+          const spread0 = 1 + t0 * 0.65;
+          const spread1 = 1 + t1 * 0.65;
+          const waveAmp = 2.6 + t1 * 2.4;
+          const y0 = nozzleY + laneY * spread0 + Math.sin(time * 7 + i * 1.9 + t0 * 8) * waveAmp * 0.5;
+          const y1 = nozzleY + laneY * spread1 + Math.sin(time * 7 + i * 1.9 + t1 * 8) * waveAmp * 0.6;
+          const cx = (x0 + x1) * 0.5;
+          const cy =
+            nozzleY +
+            laneY * ((spread0 + spread1) * 0.5) +
+            Math.cos(time * 6.5 + i * 2.1 + (t0 + t1) * 4) * waveAmp;
+
+          const edgeFade = Math.sin(Math.min(1, t0 / 0.14) * (Math.PI * 0.5)) * (1 - t1 * 0.82);
+          const centerWeight = 1 - Math.abs(laneY) / 24;
+          const peakAlpha = Math.max(0, 0.34 * edgeFade * (0.6 + 0.4 * centerWeight));
+
+          const strokeGrad = ctx.createLinearGradient(x0, y0, x1, y1);
+          strokeGrad.addColorStop(0, 'rgba(185, 236, 255, 0)');
+          strokeGrad.addColorStop(0.35, `rgba(195, 240, 255, ${peakAlpha.toFixed(3)})`);
+          strokeGrad.addColorStop(0.75, `rgba(170, 230, 255, ${(peakAlpha * 0.72).toFixed(3)})`);
+          strokeGrad.addColorStop(1, 'rgba(160, 224, 255, 0)');
+
+          ctx.strokeStyle = strokeGrad;
+          ctx.lineWidth = 1.45 + centerWeight * 0.75;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo(cx, cy, x1, y1);
+          ctx.stroke();
+        }
+      } else {
+        // Edit-mode subtle directional airflow preview (dashed wisps, clearer when selected/hovered)
+        const lanes = [-13, 0, 13];
+        const baseAlpha = isHighlighted ? 0.28 : 0.13;
+        ctx.setLineDash([7, 9]);
+        ctx.lineDashOffset = -time * 28;
+        for (let i = 0; i < lanes.length; i++) {
+          const laneY = lanes[i];
+          const x0 = nozzleX + dir * 4;
+          const x1 = nozzleX + dir * windLen;
+          const y0 = nozzleY + laneY;
+          const y1 = nozzleY + laneY * 1.45;
+          const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+          grad.addColorStop(0, `rgba(165, 228, 255, ${baseAlpha})`);
+          grad.addColorStop(0.75, `rgba(165, 228, 255, ${(baseAlpha * 0.35).toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(165, 228, 255, 0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = i === 1 ? 1.5 : 1.15;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + (i - 1) * 2, x1, y1);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+
       ctx.restore();
     }
   }
@@ -310,7 +382,21 @@ export function renderSimulation(
     ctx.globalAlpha = alpha;
     ctx.fillStyle = pt.color;
     if (pt.kind === 'wind') {
-      ctx.fillRect(pt.x - pt.size * 2.2, pt.y - 1, pt.size * 4.4, 2.2);
+      const len = pt.size * 5.2;
+      const dir = pt.vx >= 0 ? 1 : -1;
+      const xStart = pt.x - dir * len * 0.65;
+      const xEnd = pt.x + dir * len * 0.35;
+      const wGrad = ctx.createLinearGradient(xStart, pt.y, xEnd, pt.y);
+      wGrad.addColorStop(0, 'rgba(180, 236, 255, 0)');
+      wGrad.addColorStop(0.55, 'rgba(205, 244, 255, 0.55)');
+      wGrad.addColorStop(1, 'rgba(205, 244, 255, 0)');
+      ctx.strokeStyle = wGrad;
+      ctx.lineWidth = Math.max(1.1, pt.size * 0.55);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(xStart, pt.y);
+      ctx.lineTo(xEnd, pt.y);
+      ctx.stroke();
     } else if (pt.kind === 'confetti') {
       ctx.translate(pt.x, pt.y);
       ctx.rotate(pt.life * 8);
@@ -436,9 +522,72 @@ function drawSelectionBox(
       ctx.stroke();
     }
   }
+  // Interactive endpoint handles for unlocked mirrors (drag with finger/mouse to rotate or flip / and \)
+  if (part.type === 'mirror' && !part.locked) {
+    const handleDist = Math.max(30, part.width * 0.72);
+    const ends: Array<{ end: 'left' | 'right'; lx: number; ly: number }> = [
+      { end: 'left', lx: -Math.cos(part.angle) * handleDist, ly: -Math.sin(part.angle) * handleDist },
+      { end: 'right', lx: Math.cos(part.angle) * handleDist, ly: Math.sin(part.angle) * handleDist },
+    ];
+    for (const item of ends) {
+      const isDragging =
+        overlay.draggingMirrorHandle?.partId === part.id && overlay.draggingMirrorHandle.end === item.end;
+      const isHovered =
+        overlay.hoveredMirrorHandle?.partId === part.id && overlay.hoveredMirrorHandle.end === item.end;
+      const active = isDragging || isHovered;
+      const r = active ? 13 : selected ? 11.5 : 8.5;
+
+      // Connector stem from mirror edge to handle
+      ctx.strokeStyle = active ? 'rgba(83, 242, 145, 0.85)' : 'rgba(130, 224, 255, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(item.lx * 0.55, item.ly * 0.55);
+      ctx.lineTo(item.lx, item.ly);
+      ctx.stroke();
+
+      // Outer touch halo ring
+      ctx.fillStyle = active ? 'rgba(83, 242, 145, 0.38)' : 'rgba(125, 218, 255, 0.28)';
+      ctx.beginPath();
+      ctx.arc(item.lx, item.ly, r + 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (selected) {
+        ctx.strokeStyle = active ? 'rgba(83, 242, 145, 0.9)' : 'rgba(148, 232, 255, 0.8)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(item.lx, item.ly, r + 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Handle disc (cyan-silver optical knob)
+      const hGrad = ctx.createRadialGradient(item.lx - 2.5, item.ly - 2.5, 1, item.lx, item.ly, r);
+      if (active) {
+        hGrad.addColorStop(0, '#c8ffe0');
+        hGrad.addColorStop(0.55, '#42e685');
+        hGrad.addColorStop(1, '#157a3c');
+      } else {
+        hGrad.addColorStop(0, '#e6faff');
+        hGrad.addColorStop(0.6, '#5ccdf5');
+        hGrad.addColorStop(1, '#186a8c');
+      }
+      ctx.fillStyle = hGrad;
+      ctx.beginPath();
+      ctx.arc(item.lx, item.ly, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0e2230';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Curved rotation glyph inside handle
+      ctx.strokeStyle = '#0e2230';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(item.lx, item.ly, 4.3, -Math.PI * 0.75, Math.PI * 0.5);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 
-  // Live readout badge when selected or dragging a ramp handle
+  // Live readout badge when selected or dragging a ramp or mirror handle
   if (part.type === 'ramp' && !part.locked && selected) {
     const deg = Math.round((part.angle * 180) / Math.PI);
     const label = `${Math.round(part.width)}px · ${deg >= 0 ? `+${deg}` : deg}° (拖两端调长短/角度)`;
@@ -454,6 +603,25 @@ function drawSelectionBox(
     ctx.lineWidth = 1;
     ctx.strokeRect(bx - tw / 2, by - 9, tw, 18);
     ctx.fillStyle = '#ffe066';
+    ctx.fillText(label, bx, by + 4);
+    ctx.restore();
+  } else if (part.type === 'mirror' && !part.locked && selected) {
+    const deg = Math.round((part.angle * 180) / Math.PI);
+    const slash = deg < 0 ? '/' : deg > 0 ? '\\' : '—';
+    const label = `${slash} ${deg >= 0 ? `+${deg}` : deg}° (拖两端旋柄/轻点翻转)`;
+    ctx.save();
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    const tw = ctx.measureText(label).width + 14;
+    const bx = Math.max(tw / 2 + 8, Math.min(WORLD_WIDTH - tw / 2 - 8, part.x));
+    const belowY = part.y + 44;
+    const by = belowY + 12 > WORLD_HEIGHT ? part.y - 44 : belowY;
+    ctx.fillStyle = 'rgba(16, 28, 40, 0.9)';
+    ctx.fillRect(bx - tw / 2, by - 9, tw, 18);
+    ctx.strokeStyle = '#6ed3f7';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx - tw / 2, by - 9, tw, 18);
+    ctx.fillStyle = '#b8f2ff';
     ctx.fillText(label, bx, by + 4);
     ctx.restore();
   }
@@ -493,6 +661,7 @@ function drawPlacementGhost(
     homeY: y,
     seesawAngle: -0.22,
     seesawVel: 0,
+    plankGrace: 0,
     gloveExtend: 0,
     bellowsPress: 0,
     scissorsSnap: 0,
@@ -551,6 +720,7 @@ function drawHintGhost(ctx: CanvasRenderingContext2D, hint: HintPlacement, time:
     homeY: hint.y,
     seesawAngle: flipX === 1 ? -0.22 : 0.22,
     seesawVel: 0,
+    plankGrace: 0,
     gloveExtend: 0,
     bellowsPress: 0,
     scissorsSnap: 0,

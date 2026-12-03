@@ -10,6 +10,7 @@ import {
   PartBlueprint,
   PartCategory,
   PartType,
+  RuntimePart,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './engine/types';
@@ -60,6 +61,22 @@ class Tim2App {
     anchorX: number;
     anchorY: number;
     pointerId: number;
+  } | null = null;
+  private hoveredMirrorHandle: { partId: string; end: 'left' | 'right' } | null = null;
+  private draggingMirrorHandle: {
+    partId: string;
+    end: 'left' | 'right';
+    pointerId: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null = null;
+  private tapFlipCandidate: {
+    partId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
   } | null = null;
   private activeDragPointerId: number | null = null;
   private armedPartType: PartType | null = null;
@@ -949,6 +966,53 @@ class Tim2App {
     return null;
   }
 
+  private getMirrorHandlePoints(p: RuntimePart): {
+    leftX: number;
+    leftY: number;
+    rightX: number;
+    rightY: number;
+  } {
+    const handleDist = Math.max(30, p.width * 0.72);
+    const c = Math.cos(p.angle);
+    const s = Math.sin(p.angle);
+    return {
+      leftX: p.x - c * handleDist,
+      leftY: p.y - s * handleDist,
+      rightX: p.x + c * handleDist,
+      rightY: p.y + s * handleDist,
+    };
+  }
+
+  private hitTestMirrorHandle(
+    wx: number,
+    wy: number,
+    isTouch = false
+  ): { partId: string; end: 'left' | 'right' } | null {
+    // Only test the currently selected mirror on touch (or selected/hovered mirrors on pointer)
+    // so unselected mirrors can still be easily picked up & dragged from anywhere.
+    const candidates = [...this.sim.parts]
+      .filter((p) => !p.destroyed && !p.locked && p.type === 'mirror' && (!isTouch || p.id === this.selectedPartId))
+      .sort((a, b) => (a.id === this.selectedPartId ? 1 : 0) - (b.id === this.selectedPartId ? 1 : 0));
+
+    const rect = this.canvas.getBoundingClientRect();
+    const cssScale = Math.max(0.35, rect.width / WORLD_WIDTH);
+    const touchRadius = Math.min(34, Math.max(22, 20 / cssScale));
+
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const p = candidates[i];
+      const ends = this.getMirrorHandlePoints(p);
+      const isSelected = p.id === this.selectedPartId;
+      const hitRadius = isTouch ? touchRadius : isSelected ? 18 : 13;
+
+      const dLeft = Math.hypot(wx - ends.leftX, wy - ends.leftY);
+      const dRight = Math.hypot(wx - ends.rightX, wy - ends.rightY);
+      if (dLeft <= hitRadius || dRight <= hitRadius) {
+        return { partId: p.id, end: dLeft <= dRight ? 'left' : 'right' };
+      }
+    }
+    return null;
+  }
+
   private hitTestPart(wx: number, wy: number): PartBlueprint | null {
     // Check top-most (reverse draw order: dynamic first, unlocked preferred)
     for (let i = this.sim.parts.length - 1; i >= 0; i--) {
@@ -1071,6 +1135,33 @@ class Tim2App {
       }
     }
 
+    // Check mirror rotation handles (drag with finger/mouse to rotate or tap handle to flip / and \)
+    const mirrorHandleHit = !this.armedPartType ? this.hitTestMirrorHandle(pt.x, pt.y, isTouch) : null;
+    if (mirrorHandleHit) {
+      const bp = this.sim.blueprintParts.find((p) => p.id === mirrorHandleHit.partId);
+      if (bp && !bp.locked) {
+        this.selectedPartId = bp.id;
+        this.showInspector(bp.type);
+        this.draggingMirrorHandle = {
+          partId: bp.id,
+          end: mirrorHandleHit.end,
+          pointerId: e.pointerId,
+          startX: pt.x,
+          startY: pt.y,
+          moved: false,
+        };
+        this.activeDragPointerId = e.pointerId;
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
+        soundEngine.playUiClick();
+        this.partToolbarEl.classList.add('hidden');
+        return;
+      }
+    }
+
     const hit = this.hitTestPart(pt.x, pt.y);
     if (this.armedPartType && (!hit || hit.locked)) {
       const placed = this.placeNewPart(this.armedPartType, pt.x, pt.y);
@@ -1093,6 +1184,7 @@ class Tim2App {
     }
 
     if (hit) {
+      const wasAlreadySelected = this.selectedPartId === hit.id;
       this.showInspector(hit.type);
       this.selectedPartId = hit.id;
       if (!hit.locked) {
@@ -1100,6 +1192,17 @@ class Tim2App {
         this.activeDragPointerId = e.pointerId;
         this.dragOffsetX = hit.x - pt.x;
         this.dragOffsetY = hit.y - pt.y;
+        // Tapping an already-selected mirror without dragging flips it between / and \
+        this.tapFlipCandidate =
+          wasAlreadySelected && hit.type === 'mirror'
+            ? {
+                partId: hit.id,
+                pointerId: e.pointerId,
+                startX: pt.x,
+                startY: pt.y,
+                moved: false,
+              }
+            : null;
         try {
           this.canvas.setPointerCapture(e.pointerId);
         } catch {
@@ -1110,6 +1213,7 @@ class Tim2App {
       this.updatePartToolbar();
     } else {
       this.selectedPartId = null;
+      this.tapFlipCandidate = null;
       this.updatePartToolbar();
     }
   }
@@ -1171,9 +1275,66 @@ class Tim2App {
       return;
     }
 
+    if (this.draggingMirrorHandle) {
+      if (e.pointerId !== this.draggingMirrorHandle.pointerId) return;
+      if (e.pointerType === 'touch') e.preventDefault();
+      const { partId, end, startX, startY } = this.draggingMirrorHandle;
+      if (!this.draggingMirrorHandle.moved && Math.hypot(pt.x - startX, pt.y - startY) > 6) {
+        this.draggingMirrorHandle.moved = true;
+      }
+      if (!this.draggingMirrorHandle.moved) return;
+
+      const bp = this.sim.blueprintParts.find((p) => p.id === partId && !p.locked);
+      if (bp && bp.type === 'mirror') {
+        const dx = pt.x - bp.x;
+        const dy = pt.y - bp.y;
+        if (Math.hypot(dx, dy) > 8) {
+          let rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+          if (end === 'left') rawDeg += 180;
+          // Normalize mirror line orientation into [-90, 90] degrees (mirror reflects both faces)
+          while (rawDeg > 90) rawDeg -= 180;
+          while (rawDeg < -90) rawDeg += 180;
+
+          // Generous magnetic snap around canonical -45° (/) and +45° (\), plus 0° / ±90°
+          let snappedDeg = Math.round(rawDeg);
+          for (const target of [-45, 45]) {
+            if (Math.abs(rawDeg - target) <= 18) {
+              snappedDeg = target;
+              break;
+            }
+          }
+          if (snappedDeg !== -45 && snappedDeg !== 45) {
+            for (const target of [-90, 0, 90]) {
+              if (Math.abs(rawDeg - target) <= 8) {
+                snappedDeg = target;
+                break;
+              }
+            }
+          }
+
+          bp.angle = snappedDeg;
+          bp.flipX = snappedDeg <= 0 ? 1 : -1;
+          this.sim.stop();
+        }
+      }
+      return;
+    }
+
     if (this.draggingPartId) {
       if (this.activeDragPointerId !== null && e.pointerId !== this.activeDragPointerId) return;
       if (e.pointerType === 'touch') e.preventDefault();
+      if (
+        this.tapFlipCandidate &&
+        this.tapFlipCandidate.pointerId === e.pointerId &&
+        !this.tapFlipCandidate.moved
+      ) {
+        const moveDist = Math.hypot(pt.x - this.tapFlipCandidate.startX, pt.y - this.tapFlipCandidate.startY);
+        if (moveDist <= 7) {
+          // Small finger tremor while tapping an already-selected mirror: don't shift its position yet
+          return;
+        }
+        this.tapFlipCandidate.moved = true;
+      }
       const bp = this.sim.blueprintParts.find((p) => p.id === this.draggingPartId);
       if (bp && !bp.locked) {
         const clamped = this.clampToBoard(pt.x + this.dragOffsetX, pt.y + this.dragOffsetY, bp.type, bp.width);
@@ -1187,9 +1348,11 @@ class Tim2App {
 
     if (!this.draggingNewType && pt.inside && e.pointerType !== 'touch') {
       const hHit = this.hitTestRampHandle(pt.x, pt.y, false);
+      const mHit = hHit ? null : this.hitTestMirrorHandle(pt.x, pt.y, false);
       this.hoveredRampHandle = hHit;
-      if (hHit) {
-        this.hoveredPartId = hHit.partId;
+      this.hoveredMirrorHandle = mHit;
+      if (hHit || mHit) {
+        this.hoveredPartId = (hHit ?? mHit)!.partId;
         this.canvas.style.cursor = 'grab';
       } else {
         const hit = this.hitTestPart(pt.x, pt.y);
@@ -1198,13 +1361,23 @@ class Tim2App {
       }
     } else {
       this.hoveredRampHandle = null;
+      this.hoveredMirrorHandle = null;
       this.hoveredPartId = null;
       this.canvas.style.cursor = 'default';
     }
   }
 
   private onWindowPointerUp(e: PointerEvent): void {
-    const wasDragging = Boolean(this.draggingPartId || this.draggingRampHandle);
+    const wasDragging = Boolean(this.draggingPartId || this.draggingRampHandle || this.draggingMirrorHandle);
+    const mirrorHandleTap =
+      this.draggingMirrorHandle &&
+      this.draggingMirrorHandle.pointerId === e.pointerId &&
+      !this.draggingMirrorHandle.moved;
+    const mirrorBodyTap =
+      this.tapFlipCandidate &&
+      this.tapFlipCandidate.pointerId === e.pointerId &&
+      !this.tapFlipCandidate.moved;
+
     if (this.draggingNewType) {
       const pt = this.clientToWorld(e.clientX, e.clientY);
       const newType = this.draggingNewType;
@@ -1227,7 +1400,11 @@ class Tim2App {
     }
     this.draggingPartId = null;
     this.draggingRampHandle = null;
-    if (wasDragging) {
+    this.draggingMirrorHandle = null;
+    this.tapFlipCandidate = null;
+    if (mirrorHandleTap || mirrorBodyTap) {
+      this.flipSelectedPart();
+    } else if (wasDragging) {
       this.updatePartToolbar();
     }
   }
@@ -1373,6 +1550,8 @@ class Tim2App {
     if (bp.type === 'ramp') {
       const curDeg = bp.angle ?? (bp.flipX === 1 ? -16 : 16);
       bp.angle = -curDeg;
+    } else if (bp.type === 'mirror') {
+      bp.angle = bp.flipX === 1 ? -45 : 45;
     } else if (bp.angle !== undefined) {
       bp.angle = -bp.angle;
     }
@@ -1536,6 +1715,10 @@ class Tim2App {
       hoveredRampHandle: this.hoveredRampHandle,
       draggingRampHandle: this.draggingRampHandle
         ? { partId: this.draggingRampHandle.partId, end: this.draggingRampHandle.end }
+        : null,
+      hoveredMirrorHandle: this.hoveredMirrorHandle,
+      draggingMirrorHandle: this.draggingMirrorHandle
+        ? { partId: this.draggingMirrorHandle.partId, end: this.draggingMirrorHandle.end }
         : null,
       showHints: this.showHints,
       hints: this.currentLevel.hints,

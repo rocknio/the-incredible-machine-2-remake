@@ -267,7 +267,14 @@ export class TimSimulation {
         angleDeg = 0;
       }
     }
-    const seesawInitAngle = bp.type === 'seesaw' ? (flipX === 1 ? -0.22 : 0.22) : 0;
+    const seesawInitAngle =
+      bp.type === 'seesaw'
+        ? bp.angle !== undefined
+          ? (bp.angle * Math.PI) / 180
+          : flipX === 1
+            ? -0.22
+            : 0.22
+        : 0;
 
     return {
       id: bp.id,
@@ -296,6 +303,7 @@ export class TimSimulation {
       homeY: bp.y,
       seesawAngle: seesawInitAngle,
       seesawVel: 0,
+      plankGrace: 0,
       gloveExtend: 0,
       bellowsPress: 0,
       scissorsSnap: 0,
@@ -633,20 +641,21 @@ export class TimSimulation {
     for (const p of this.parts) {
       if (p.destroyed) continue;
       if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - dt);
+      if (p.plankGrace > 0) p.plankGrace = Math.max(0, p.plankGrace - dt);
 
       // Visual animations
       if (p.type === 'fan' && p.powered) {
-        p.spinPhase += dt * 18;
-        if (this.rand() < 0.28) {
+        p.spinPhase += dt * 21;
+        if (this.rand() < 0.34) {
           this.particles.push({
             x: p.x + p.flipX * 26,
-            y: p.y + (this.rand() - 0.5) * 34,
-            vx: p.flipX * (200 + this.rand() * 140),
-            vy: (this.rand() - 0.5) * 14,
-            life: 0.45,
-            maxLife: 0.45,
-            size: 2.5,
-            color: 'rgba(210, 242, 255, 0.85)',
+            y: p.y + (this.rand() - 0.5) * 38,
+            vx: p.flipX * (250 + this.rand() * 165),
+            vy: (this.rand() - 0.5) * 16,
+            life: 0.5,
+            maxLife: 0.5,
+            size: 2.6,
+            color: 'rgba(210, 244, 255, 0.86)',
             kind: 'wind',
           });
         }
@@ -786,7 +795,7 @@ export class TimSimulation {
 
       // Critter AI: Cat & Mouse
       if (p.type === 'mouse') {
-        p.spinPhase += dt * (Math.abs(p.vx) > 20 ? 14 : 3);
+        p.spinPhase += dt * (Math.abs(p.vx) > 20 ? 22 : 3);
         let runDir: number | null = null;
         for (const other of this.parts) {
           if (other.destroyed) continue;
@@ -815,8 +824,8 @@ export class TimSimulation {
           }
         }
         if (runDir !== null) {
-          const targetVx = runDir * (p.scared ? 205 : 135);
-          p.vx += (targetVx - p.vx) * Math.min(1, dt * 8);
+          const targetVx = runDir * (p.scared ? 245 : 168);
+          p.vx += (targetVx - p.vx) * Math.min(1, dt * 11);
           p.facing = runDir >= 0 ? 1 : -1;
         }
         // Eat cheese
@@ -864,25 +873,29 @@ export class TimSimulation {
       // Gravity (negative for helium balloon)
       p.vy += this.gravity * spec.gravityScale * dt;
 
-      // Air drag (heavier drag for balloon so it rises smoothly)
-      const drag = p.type === 'balloon' ? 1.8 : 0.14;
+      // Per-object aerodynamic drag (heavy bowling ball cuts through air; light tennis ball & balloon feel more drag)
+      const drag = spec.airDrag ?? 0.14;
       p.vx *= Math.max(0, 1 - drag * dt);
       p.vy *= Math.max(0, 1 - drag * dt);
 
-      // Fan wind zone
+      // Fan wind zone (moderately stronger than original, with smooth distance/vertical falloff)
       for (const fan of activeFans) {
         const dx = (p.x - fan.x) * fan.flipX;
         const dy = Math.abs(p.y - fan.y);
-        if (dx > 8 && dx < 380 && dy < 52) {
-          const factor = 1 - clamp(dx / 410, 0, 0.72);
+        if (dx > 6 && dx < 420 && dy < 58) {
+          const distFactor = 1 - clamp(dx / 470, 0, 0.68);
+          const vertFactor = 1 - clamp(dy / 72, 0, 0.5);
+          const factor = distFactor * vertFactor;
           const windAccel =
             p.type === 'bowling_ball'
-              ? 120
+              ? 170
               : p.type === 'basketball'
-                ? 420
+                ? 580
                 : p.type === 'balloon'
-                  ? 560
-                  : 760;
+                  ? 740
+                  : p.type === 'tennis_ball'
+                    ? 980
+                    : 680;
           p.vx += fan.flipX * windAccel * factor * dt;
         }
       }
@@ -912,12 +925,26 @@ export class TimSimulation {
       } else if (p.y > WORLD_HEIGHT - r - 6) {
         p.y = WORLD_HEIGHT - r - 6;
         if (p.vy > 0) {
-          if (Math.abs(p.vy) > 95) {
-            this.emit({ type: p.type === 'bowling_ball' ? 'heavy_hit' : 'bounce', intensity: clamp(Math.abs(p.vy) / 350, 0.2, 1) });
+          const impactVy = p.vy;
+          if (impactVy > 95) {
+            this.emit({ type: p.type === 'bowling_ball' ? 'heavy_hit' : 'bounce', intensity: clamp(impactVy / 350, 0.2, 1) });
           }
-          p.vy = -p.vy * spec.restitution;
-          p.vx *= 1 - spec.friction;
+          p.vy = -impactVy * spec.restitution;
+          if (impactVy > 65) {
+            // Brief impact tangential grip proportional to surface friction
+            p.vx *= Math.max(0, 1 - spec.friction * 0.22);
+          } else {
+            // Smooth dt-scaled rolling resistance on the floor
+            const rollRate = spec.rollingFriction ?? spec.friction * 10;
+            p.vx *= Math.max(0, 1 - rollRate * dt);
+            if (Math.abs(p.vx) < 2.2) p.vx = 0;
+          }
           if (Math.abs(p.vy) < 18) p.vy = 0;
+        } else {
+          // Resting/rolling along the floor when vy === 0
+          const rollRate = spec.rollingFriction ?? spec.friction * 10;
+          p.vx *= Math.max(0, 1 - rollRate * dt);
+          if (Math.abs(p.vx) < 2.2) p.vx = 0;
         }
       }
     }
@@ -993,17 +1020,17 @@ export class TimSimulation {
         if (s.destroyed) continue;
 
         if (s.type === 'ramp') {
-          this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, s.angle, 0);
+          this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, s.angle, 0, dt);
         } else if (s.type === 'brick_wall' || s.type === 'fragile_wall') {
-          this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, s.angle, 0);
+          this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, s.angle, 0, dt);
         } else if (s.type === 'conveyor') {
-          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, 0, 0);
+          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, 0, 0, dt);
           if (hit && s.powered && d.y < s.y) {
             const beltSpeed = 165 * s.flipX;
             d.vx += (beltSpeed - d.vx) * Math.min(1, dt * 14);
           }
         } else if (s.type === 'trampoline') {
-          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, s.angle, 1.38);
+          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, s.angle, 1.38, dt);
           if (hit && d.y < s.y + 4) {
             // Boost bounce off trampoline normal
             const nx = Math.sin(s.angle);
@@ -1025,9 +1052,9 @@ export class TimSimulation {
         } else if (s.type === 'seesaw') {
           this.collideCircleWithSeesaw(d, dSpec, s);
         } else if (s.type === 'basket' || s.type === 'crate') {
-          this.collideCircleWithContainer(d, dSpec, s);
+          this.collideCircleWithContainer(d, dSpec, s, dt);
         } else if (s.type === 'button_switch') {
-          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height * 0.55, 0, 0);
+          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height * 0.55, 0, 0, dt);
           if (hit || dist(d.x, d.y, s.x, s.y - 4) < d.radius + 22) {
             if (!s.activated) {
               s.activated = true;
@@ -1040,12 +1067,12 @@ export class TimSimulation {
             }
           }
         } else if (s.type === 'bellows') {
-          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, 0, 0);
+          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width, s.height, 0, 0, dt);
           if (hit && d.y < s.y) {
             this.triggerBellows(s);
           }
         } else if (s.type === 'boxing_glove') {
-          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width * 0.85, s.height * 0.85, 0, 0);
+          const hit = this.collideCircleWithOrientedBox(d, dSpec, s, s.width * 0.85, s.height * 0.85, 0, 0, dt);
           if (hit && !s.activated) {
             // Trigger when hit from behind, top, or bottom
             const inFront = (d.x - s.x) * s.flipX > 14 && Math.abs(d.y - s.y) < 16;
@@ -1063,9 +1090,9 @@ export class TimSimulation {
           }
         } else if (s.type === 'fan' || s.type === 'laser' || s.type === 'candle' || s.type === 'dynamite' || s.type === 'rocket') {
           if (s.type === 'rocket' && s.activated) continue;
-          this.collideCircleWithOrientedBox(d, dSpec, s, s.width * 0.86, s.height * 0.86, 0, 0);
+          this.collideCircleWithOrientedBox(d, dSpec, s, s.width * 0.86, s.height * 0.86, 0, 0, dt);
         } else if (s.type === 'mirror') {
-          this.collideCircleWithOrientedBox(d, dSpec, s, s.width * 0.9, 10, s.angle, 0);
+          this.collideCircleWithOrientedBox(d, dSpec, s, s.width * 0.9, 10, s.angle, 0, dt);
         }
       }
     }
@@ -1100,7 +1127,8 @@ export class TimSimulation {
           const rvy = b.vy - a.vy;
           const vn = rvx * nx + rvy * ny;
           if (vn < 0) {
-            const e = Math.min(PART_SPECS[a.type].restitution, PART_SPECS[b.type].restitution);
+            // Geometric/average elasticity so a bouncy ball hitting a heavy ball still rebounds distinctly
+            const e = (PART_SPECS[a.type].restitution + PART_SPECS[b.type].restitution) * 0.5;
             const imp = (-(1 + e) * vn) / invSum;
             a.vx -= imp * invA * nx;
             a.vy -= imp * invA * ny;
@@ -1117,12 +1145,13 @@ export class TimSimulation {
 
   private collideCircleWithOrientedBox(
     ball: RuntimePart,
-    ballSpec: { restitution: number; friction: number },
+    ballSpec: { restitution: number; friction: number; rollingFriction?: number },
     box: RuntimePart,
     w: number,
     h: number,
     angle: number,
-    overrideRestitution: number
+    overrideRestitution: number,
+    dt: number
   ): boolean {
     const cos = Math.cos(-angle);
     const sin = Math.sin(-angle);
@@ -1175,7 +1204,9 @@ export class TimSimulation {
 
     const vn = ball.vx * nx + ball.vy * ny;
     if (vn < 0) {
-      const e = overrideRestitution > 0 ? overrideRestitution : Math.max(ballSpec.restitution, PART_SPECS[box.type].restitution);
+      const boxSpec = PART_SPECS[box.type];
+      // Ball restitution dominates bounce feel so bowling/basketball/tennis balls behave distinctly
+      const e = overrideRestitution > 0 ? overrideRestitution : ballSpec.restitution;
       if (Math.abs(vn) > 105 && overrideRestitution === 0) {
         this.emit({
           type: ball.type === 'bowling_ball' ? 'heavy_hit' : 'bounce',
@@ -1187,13 +1218,26 @@ export class TimSimulation {
       ball.vx += nx * deltaN;
       ball.vy += ny * deltaN;
 
-      // Tangential friction (keep low on ramps so balls roll smoothly without stalling)
+      // Tangential friction: brief grip on hard impact, smooth dt-scaled rolling resistance while rolling
       const tx = -ny;
       const ty = nx;
       const vt = ball.vx * tx + ball.vy * ty;
-      const fric = box.type === 'ramp' ? 0.008 : Math.min(0.18, ballSpec.friction * 0.25);
-      ball.vx -= tx * vt * fric;
-      ball.vy -= ty * vt * fric;
+      if (Math.abs(vn) > 65 && overrideRestitution === 0) {
+        const impactGrip = Math.min(0.14, (ballSpec.friction + boxSpec.friction) * 0.35);
+        ball.vx -= tx * vt * impactGrip;
+        ball.vy -= ty * vt * impactGrip;
+      } else {
+        const surfaceMul =
+          box.type === 'ramp'
+            ? 0.48
+            : box.type === 'brick_wall' || box.type === 'fragile_wall'
+              ? 1.0
+              : 1.15;
+        const rollRate = (ballSpec.rollingFriction ?? ballSpec.friction * 10) * surfaceMul;
+        const damping = clamp(rollRate * dt, 0, 0.25);
+        ball.vx -= tx * vt * damping;
+        ball.vy -= ty * vt * damping;
+      }
     }
     return true;
   }
@@ -1203,6 +1247,9 @@ export class TimSimulation {
     ballSpec: { mass: number; restitution: number; friction: number },
     seesaw: RuntimePart
   ): void {
+    // Just-catapulted objects get a brief grace window so the swinging plank
+    // cannot pin them back down against the floor.
+    if (ball.plankGrace > 0) return;
     const pivotX = seesaw.x;
     const pivotY = seesaw.y + 4;
     const plankLen = seesaw.width;
@@ -1257,13 +1304,26 @@ export class TimSimulation {
             const ody = other.y - pivotY;
             const olx = odx * cos - ody * sin;
             const oly = odx * sin + ody * cos;
-            // On the opposite side of the plank
-            if (Math.sign(olx) === -torqueDir && Math.abs(olx) <= hw + 36 && oly < 36 && oly > -90) {
-              const launchScale = clamp(impactStrength / 1450, 0.92, 1.35);
+            const withinReach = Math.abs(olx) <= hw + 52 && oly < 40 && oly > -100;
+            if (!withinReach) continue;
+
+            const launchScale = clamp(impactStrength / 1500, 1.12, 1.3);
+            const onOppositeArm = Math.sign(olx) === -torqueDir;
+            if (onOppositeArm) {
+              // Classic catapult: the arm opposite the impact hurls its load skyward.
               other.vy = -530 * launchScale;
               other.vx = torqueDir * 195 * launchScale;
-              this.spawnParticles(other.x, other.y + 10, 10, 'spark', ['#ffd966', '#ffffff'], 40, 160, 0.15, 0.38, 2, 4.5);
+            } else {
+              // Same arm as the impact: the jolt still kicks the load up and away,
+              // so a stray hit never leaves a ball dead on the plank.
+              other.vy = Math.min(other.vy, -370 * launchScale);
+              other.vx = torqueDir * 150 * launchScale;
             }
+            // Lift clear of the plank and ignore it for a few frames so the
+            // swinging board cannot pin the load back down.
+            other.y -= 5;
+            other.plankGrace = 0.16;
+            this.spawnParticles(other.x, other.y + 10, 10, 'spark', ['#ffd966', '#ffffff'], 40, 160, 0.15, 0.38, 2, 4.5);
           }
         } else {
           seesaw.seesawVel += (torqueDir * impactStrength) / 5200;
@@ -1288,8 +1348,9 @@ export class TimSimulation {
 
   private collideCircleWithContainer(
     ball: RuntimePart,
-    ballSpec: { restitution: number; friction: number },
-    goal: RuntimePart
+    ballSpec: { restitution: number; friction: number; rollingFriction?: number },
+    goal: RuntimePart,
+    dt: number
   ): void {
     const hw = goal.width / 2;
     const hh = goal.height / 2;
@@ -1300,9 +1361,9 @@ export class TimSimulation {
     const rightWall = { ...goal, x: goal.x + hw - wallT / 2, y: goal.y + 2 };
     const bottomWall = { ...goal, x: goal.x, y: goal.y + hh - wallT / 2 };
 
-    this.collideCircleWithOrientedBox(ball, ballSpec, leftWall, wallT, goal.height - 6, 0, 0);
-    this.collideCircleWithOrientedBox(ball, ballSpec, rightWall, wallT, goal.height - 6, 0, 0);
-    this.collideCircleWithOrientedBox(ball, ballSpec, bottomWall, goal.width, wallT, 0, 0);
+    this.collideCircleWithOrientedBox(ball, ballSpec, leftWall, wallT, goal.height - 6, 0, 0, dt);
+    this.collideCircleWithOrientedBox(ball, ballSpec, rightWall, wallT, goal.height - 6, 0, 0, dt);
+    this.collideCircleWithOrientedBox(ball, ballSpec, bottomWall, goal.width, wallT, 0, 0, dt);
 
     // Check if ball is settled/inside goal cavity
     const insideX = Math.abs(ball.x - goal.x) < hw - 6;
@@ -1314,7 +1375,8 @@ export class TimSimulation {
         this.spawnParticles(goal.x, goal.y - 8, 16, 'confetti', ['#ffe066', '#67e89a', '#63c5ff'], 40, 170, 0.35, 0.8, 3, 6);
       }
       // Gentle catch damping inside basket/crate so ball stays put
-      ball.vx *= 0.92;
+      ball.vx *= Math.max(0, 1 - 12 * dt);
+      if (ball.vy > 0) ball.vy *= Math.max(0, 1 - 6 * dt);
     }
   }
 
